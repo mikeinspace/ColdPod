@@ -5,7 +5,7 @@
 #include "memzero.h"
 #include "qrcode/qrcodegen.h"
 
-#define APP_NAME "Bitcoin Signer"
+#define APP_NAME "ColdPod"
 #define SEED_PATH "/seed.txt"
 #define INPUT_PATH "/unsigned.psbt"
 #define OUTPUT_PATH "/signed.psbt"

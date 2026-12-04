@@ -1,6 +1,6 @@
-# Bitcoin Signer for iPod Video
+# ColdPod
 
-Proof of concept for the fifth-generation iPod Video (5G and 5.5G). The signer
+ColdPod is a Bitcoin signing proof of concept for the fifth-generation iPod Video (5G and 5.5G). The signer
 runs as a Rockbox plugin and derives the first native SegWit address at
 `m/84'/0'/0'/0/0` from a 12-, 18-, or 24-word English BIP39 phrase with an empty
 passphrase. It uses one Bitcoin mainnet P2WPKH input and one P2WPKH output. The
@@ -22,9 +22,9 @@ broadcast. USB is disconnected while the seed is entered and while signing.
    Extract the firmware ZIP to the top level of the iPod volume so its
    `.rockbox` folder is directly inside that volume. Safely eject, unplug, and
    reboot into Rockbox.
-3. In Rockbox, open **Plugins → Apps → Bitcoin Signer**. If you launch it from the
+3. In Rockbox, open **Plugins → Apps → ColdPod**. If you launch it from the
    file browser instead, the plugin is at
-   `/.rockbox/rocks/apps/Bitcoin Signer.rock`.
+   `/.rockbox/rocks/apps/ColdPod.rock`.
    Use **Center** for 12 words, **Left** for 18, or **Right** for 24.
    For each word, spin the wheel to choose the next letter and press **Center**
    to add it. As soon as the complete word shown matches your phrase, press
@@ -35,10 +35,10 @@ broadcast. USB is disconnected while the seed is entered and while signing.
 
 ### Update the existing demo build
 
-Extract `Bitcoin-Signer-Update.zip` at the top level of the iPod. It places
-the renamed plugin and its fonts inside `.rockbox`. Remove the old
-`/.rockbox/rocks/apps/ipod_signer.rock` from the iPod's Apps directory if it
-is present so the menu has a single signer entry.
+Extract `ColdPod-Update.zip` at the top level of the iPod. It places the
+plugin and its fonts inside `.rockbox`. If upgrading an earlier demo, remove
+`Bitcoin Signer.rock` or `ipod_signer.rock` from `/.rockbox/rocks/apps/` if
+present so the menu has a single entry.
 
 ## Rehearse with no funds
 
@@ -186,6 +186,6 @@ cd ..
 ```
 
 The packaging step creates the full firmware and the update ZIP under
-the **Bitcoin Signer** menu name. The plug-in
+the **ColdPod** menu name. The plug-in
 source is GPL-2.0-or-later. The imported libraries retain their upstream
 licenses.
