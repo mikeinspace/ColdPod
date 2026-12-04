@@ -1,0 +1,14 @@
+ipod_signer.c
+signer.c
+qrcode/qrcodegen.c
+trezor/bip39.c
+trezor/bip39_english.c
+trezor/hmac.c
+trezor/memzero.c
+trezor/pbkdf2.c
+trezor/ripemd160.c
+trezor/segwit_addr.c
+trezor/sha2.c
+secp256k1/src/secp256k1.c
+secp256k1/src/precomputed_ecmult.c
+secp256k1/src/precomputed_ecmult_gen.c
