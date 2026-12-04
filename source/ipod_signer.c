@@ -9,6 +9,7 @@
 #define SEED_PATH "/seed.txt"
 #define INPUT_PATH "/unsigned.psbt"
 #define OUTPUT_PATH "/signed.psbt"
+#define DRAFT_DIR "/unsigned"
 #define RECIPIENTS_PATH "/recipients.tsv"
 #define RECIPIENT_NAME_SIZE 25
 #define PAPER LCD_RGBPACK(255, 247, 233)
@@ -22,12 +23,16 @@
 #define FOOTER 200
 #define WORDS_PER_PAGE 8
 #define QR_MAX_VERSION 5
+#define DRAFT_FILE_SIZE 41
+#define MAX_DRAFTS 12
+#define DRAFT_ROWS 4
 
 static struct wallet wallet;
 static char mnemonic[MNEMONIC_SIZE];
 static uint8_t input[PSBT_MAX];
 static uint8_t output[PSBT_MAX + 110];
 static char recipients[4096];
+static size_t recipients_size;
 static uint64_t crypto_stack[4096];
 static size_t input_size;
 static size_t output_size;
@@ -35,6 +40,14 @@ static bool loaded;
 static int body_font;
 static int heading_font;
 static int amount_font;
+
+struct draft {
+    char file[DRAFT_FILE_SIZE];
+    char label[RECIPIENT_NAME_SIZE];
+    struct sweep review;
+};
+
+static struct draft drafts[MAX_DRAFTS];
 
 static void derive_wallet(void)
 {
@@ -157,6 +170,32 @@ static long read_button(void)
         return BUTTON_MENU;
     }
     return button;
+}
+
+static long startup(void)
+{
+    rb->lcd_set_background(PAPER);
+    rb->lcd_clear_display();
+    box(0, 0, LCD_WIDTH, 5, ORANGE);
+    box(LCD_WIDTH / 2 - 24, 64, 48, 4, ORANGE);
+    int title_width = text_width(amount_font, APP_NAME);
+    text_at((LCD_WIDTH - title_width) / 2, 86, amount_font, INK, APP_NAME);
+    const char *subtitle = "Bitcoin signer for iPod Video";
+    int subtitle_width = text_width(body_font, subtitle);
+    text_at((LCD_WIDTH - subtitle_width) / 2, 127, body_font, SIENNA, subtitle);
+    footer("MENU: Exit", "CENTER: Start");
+    rb->lcd_update();
+    long deadline = *rb->current_tick + 6 * HZ / 5;
+    while (TIME_BEFORE(*rb->current_tick, deadline)) {
+        long button = read_button();
+        if (button == BUTTON_SELECT || button == BUTTON_MENU || button == SYS_USB_CONNECTED) {
+            return button;
+        }
+        if (button != BUTTON_NONE) {
+            rb->default_event_handler(button);
+        }
+    }
+    return BUTTON_SELECT;
 }
 
 static long choose(long expected, long alternate)
@@ -374,7 +413,7 @@ static bool read_seed(void)
 
 static bool recipient_name(const char *address, char name[RECIPIENT_NAME_SIZE])
 {
-    size_t size = read_file(RECIPIENTS_PATH, recipients, sizeof(recipients));
+    size_t size = recipients_size;
     bool found = false;
     for (size_t start = 0; start < size;) {
         size_t end = start;
@@ -403,6 +442,120 @@ static bool recipient_name(const char *address, char name[RECIPIENT_NAME_SIZE])
         start = next;
     }
     return found;
+}
+
+static unsigned list_drafts(void)
+{
+    DIR *directory = rb->opendir(DRAFT_DIR);
+    if (!directory) {
+        return 0;
+    }
+    unsigned count = 0;
+    struct dirent *entry;
+    while (count < MAX_DRAFTS && !rb->usb_inserted() && (entry = rb->readdir(directory))) {
+        size_t length = rb->strlen(entry->d_name);
+        if (length <= 5 || length >= DRAFT_FILE_SIZE || entry->d_name[0] == '.' ||
+            rb->strcmp(entry->d_name + length - 5, ".psbt") != 0) {
+            continue;
+        }
+        char path[sizeof(DRAFT_DIR "/") + DRAFT_FILE_SIZE];
+        rb->snprintf(path, sizeof(path), DRAFT_DIR "/%s", entry->d_name);
+        size_t size = read_file(path, input, sizeof(input));
+        struct draft item;
+        if (!size || !sweep_review(&wallet, input, size, &item.review)) {
+            continue;
+        }
+        rb->memcpy(item.file, entry->d_name, length + 1);
+        if (!recipient_name(item.review.recipient, item.label)) {
+            size_t label_length = length - 5;
+            if (label_length >= sizeof(item.label)) {
+                label_length = sizeof(item.label) - 1;
+            }
+            rb->memcpy(item.label, item.file, label_length);
+            item.label[label_length] = '\0';
+        }
+        unsigned index = count;
+        while (index && rb->strcmp(drafts[index - 1].file, item.file) > 0) {
+            drafts[index] = drafts[index - 1];
+            --index;
+        }
+        drafts[index] = item;
+        ++count;
+    }
+    rb->closedir(directory);
+    return count;
+}
+
+static long pick_draft(unsigned count, unsigned *selected)
+{
+    *selected = 0;
+    for (;;) {
+        screen("Choose recipient");
+        unsigned first = (*selected / DRAFT_ROWS) * DRAFT_ROWS;
+        for (unsigned index = first; index < count && index < first + DRAFT_ROWS; ++index) {
+            int y = 53 + 34 * (index - first);
+            if (index == *selected) {
+                box(EDGE, y, LCD_WIDTH - 2 * EDGE, 31, APRICOT);
+                box(EDGE, y, 3, 31, ORANGE);
+            }
+            char amount[28];
+            rb->snprintf(amount, sizeof(amount), "%llu sat",
+                         (unsigned long long)drafts[index].review.amount);
+            int width = text_width(FONT_SYSFIXED, amount);
+            int label_font = text_width(body_font, drafts[index].label) + width >
+                             LCD_WIDTH - 2 * EDGE - 27 ? FONT_SYSFIXED : body_font;
+            text_at(EDGE + 8, y + (label_font == FONT_SYSFIXED ? 10 : 6),
+                    label_font, INK, drafts[index].label);
+            text_at(LCD_WIDTH - EDGE - 8 - width, y + 10, FONT_SYSFIXED, SIENNA, amount);
+        }
+        footer("MENU: Exit", "CENTER: Review");
+        rb->lcd_update();
+        long button;
+        do {
+            button = read_button();
+        } while (button == BUTTON_NONE);
+        if (button == BUTTON_SELECT || button == BUTTON_MENU || button == SYS_USB_CONNECTED) {
+            return button;
+        }
+        switch (button & ~BUTTON_REPEAT) {
+        case BUTTON_SCROLL_FWD:
+        case BUTTON_RIGHT:
+            if (*selected + 1 < count) {
+                ++*selected;
+            }
+            break;
+        case BUTTON_SCROLL_BACK:
+        case BUTTON_LEFT:
+            if (*selected) {
+                --*selected;
+            }
+            break;
+        default:
+            rb->default_event_handler(button);
+            break;
+        }
+    }
+}
+
+static long choose_transaction(char *input_path, size_t in_size, char *output_path, size_t out_size)
+{
+    unsigned count = list_drafts();
+    if (rb->usb_inserted()) {
+        return BUTTON_MENU;
+    }
+    if (count == 0) {
+        rb->snprintf(input_path, in_size, "%s", INPUT_PATH);
+        rb->snprintf(output_path, out_size, "%s", OUTPUT_PATH);
+        return BUTTON_SELECT;
+    }
+    unsigned selected;
+    long button = pick_draft(count, &selected);
+    if (button == BUTTON_SELECT) {
+        const char *file = drafts[selected].file;
+        rb->snprintf(input_path, in_size, DRAFT_DIR "/%s", file);
+        rb->snprintf(output_path, out_size, "/signed-%s", file);
+    }
+    return button;
 }
 
 static long preview_seed(void)
@@ -541,15 +694,15 @@ static long approve_sweep(void)
     }
 }
 
-static bool write_psbt(size_t size)
+static bool write_psbt(const char *path, size_t size)
 {
-    int fd = rb->open(OUTPUT_PATH, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    int fd = rb->open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
     if (fd < 0) {
         return false;
     }
     bool complete = rb->write(fd, output, size) == (ssize_t)size;
     if (rb->close(fd) != 0 || !complete) {
-        rb->remove(OUTPUT_PATH);
+        rb->remove(path);
         return false;
     }
     return true;
@@ -563,6 +716,8 @@ enum plugin_status plugin_start(const void *parameter)
     char amount_line[48];
     char fee_line[48];
     char name[RECIPIENT_NAME_SIZE];
+    char input_path[sizeof(DRAFT_DIR "/") + DRAFT_FILE_SIZE];
+    char output_path[sizeof("/signed-") + DRAFT_FILE_SIZE];
 
     if (rb->usb_inserted()) {
         rb->splash(HZ * 3, "Disconnect USB before opening the signer.");
@@ -583,6 +738,10 @@ enum plugin_status plugin_start(const void *parameter)
     heading_font = heading >= 0 ? heading : body_font;
     amount_font = large >= 0 ? large : heading_font;
 
+    long button = startup();
+    if (button != BUTTON_SELECT) {
+        goto done;
+    }
     screen(APP_NAME);
     line(56, "Choose how to load a BIP39 seed.");
     line(82, "Play: use seed.txt");
@@ -590,7 +749,6 @@ enum plugin_status plugin_start(const void *parameter)
     line(149, "Left: 18 words     Right: 24 words");
     footer("MENU: Exit", NULL);
     rb->lcd_update();
-    long button;
     unsigned words = 0;
     while (!words) {
         button = read_button();
@@ -638,9 +796,22 @@ derive:
         goto done;
     }
 
-    input_size = read_file(INPUT_PATH, input, sizeof(input));
+    recipients_size = read_file(RECIPIENTS_PATH, recipients, sizeof(recipients));
+    button = choose_transaction(input_path, sizeof(input_path), output_path, sizeof(output_path));
+    if (button != BUTTON_SELECT) {
+        goto done;
+    }
+    input_size = read_file(input_path, input, sizeof(input));
     if (!input_size || !sweep_review(&wallet, input, input_size, &review)) {
         rb->splash(HZ * 4, "Missing or unsupported PSBT. See README.");
+        goto done;
+    }
+    if (rb->file_exists(output_path)) {
+        screen("Signed file already exists");
+        line(60, "Move the previous signed file to retry.");
+        text_at(EDGE, 108, FONT_SYSFIXED, CLAY, output_path + 1);
+        footer("MENU: Exit", "CENTER: Done");
+        button = choose(BUTTON_SELECT, BUTTON_NONE);
         goto done;
     }
     rb->snprintf(amount_line, sizeof(amount_line), "%llu sat",
@@ -675,12 +846,17 @@ derive:
     }
     if (!signed_ok || !output_size) {
         rb->splash(HZ * 3, "Signing failed.");
-    } else if (!write_psbt(output_size)) {
-        rb->splash(HZ * 4, "Cannot save signed.psbt. Check for an existing file.");
+    } else if (!write_psbt(output_path, output_size)) {
+        rb->splash(HZ * 4, "Cannot save signed file.");
     } else {
         screen("Transaction signed");
-        text_at(EDGE, 67, heading_font, CLAY, "Saved signed.psbt");
-        line(105, "Ready to copy to your computer.");
+        if (rb->strcmp(output_path, OUTPUT_PATH) == 0) {
+            text_at(EDGE, 67, heading_font, CLAY, "Saved signed.psbt");
+        } else {
+            text_at(EDGE, 67, heading_font, CLAY, "Saved signed file");
+            text_at(EDGE, 105, FONT_SYSFIXED, INK, output_path + 1);
+        }
+        line(138, "Ready to copy to your computer.");
         footer("MENU: Exit", "CENTER: Done");
         button = choose(BUTTON_SELECT, BUTTON_NONE);
     }

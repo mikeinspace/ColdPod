@@ -12,3 +12,4 @@ recipients.tsv
 !/demo/seed.txt
 !/demo/unsigned.psbt
 !/demo/recipients.tsv
+!/demo/unsigned/*.psbt

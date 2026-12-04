@@ -25,6 +25,7 @@ broadcast. USB is disconnected while the seed is entered and while signing.
 3. In Rockbox, open **Plugins → Apps → ColdPod**. If you launch it from the
    file browser instead, the plugin is at
    `/.rockbox/rocks/apps/ColdPod.rock`.
+   The welcome screen advances automatically. Press **Center** to skip it.
    Use **Center** for 12 words, **Left** for 18, or **Right** for 24.
    For each word, spin the wheel to choose the next letter and press **Center**
    to add it. As soon as the complete word shown matches your phrase, press
@@ -106,6 +107,28 @@ the top level of the iPod to see matching names in the review screen. The
 iPod always shows the full address committed by the transaction. Verify
 that address, amount, and fee before signing. The list provides labels and
 does not change a transaction that has already been prepared.
+
+### Choose on the iPod
+
+For the rehearsal, copy `demo/unsigned/` and `demo/recipients.tsv` to the
+top level of the iPod so the paths are `/unsigned/` and `/recipients.tsv`.
+After loading the rehearsal seed, press **Center** from Receive. Use the
+wheel to select Nora, Mateo, or Priya and press **Center** to review.
+
+The chooser opens each prepared transaction to verify it belongs to the
+loaded seed before listing it. Each option comes from its own PSBT. A signed
+copy goes to the top level as `signed-` plus the original filename, for
+example `signed-01 - Nora Chen.psbt`. ColdPod keeps existing signed files.
+
+You can prepare your own drafts with `source/make-sweep.py` and put them in
+`/unsigned/`. ColdPod lists up to 12 eligible `.psbt` files with filenames up
+to 40 bytes, and falls back to the top-level `unsigned.psbt` when the folder
+contains no eligible drafts. The iPod needs one prepared transaction per
+choice. The recipient list alone supplies display names.
+
+The supplied drafts spend the same fictional output. Use them only for the
+no-funds rehearsal. For a real transaction, select the one draft you intend
+to sign and broadcast.
 
 ## Run the small mainnet demo
 
