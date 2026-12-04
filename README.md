@@ -91,7 +91,15 @@ address per line, separated by a single tab. Names use 1–24 printable ASCII
 characters. Addresses must be 42-character mainnet `bc1q` P2WPKH addresses.
 See `demo/recipients.tsv` for the format.
 
-Pass `--recipient "My wallet" --recipients recipients.tsv` to
+For the supplied rehearsal, run `./demo/choose-recipient.sh` from the kit.
+Choose **Nora Chen**, **Mateo Rivera**, or **Priya Shah** by number. These are
+fictional names paired with public test addresses. Nora is the recipient in
+the bundled `demo/unsigned.psbt`. The script saves your choice as `unsigned.psbt`
+in your current directory. Copy that file to the iPod beside `recipients.tsv`,
+and move the previous `signed.psbt` to an archive name before repeating.
+
+For your own file, pass `--choose-recipient --recipients recipients.tsv` or
+`--recipient "My wallet" --recipients recipients.tsv` to
 `source/make-sweep.py` in place of `--destination RECEIVING_ADDRESS`. The helper
 looks up the address and puts it in the transaction. Copy the same list to
 the top level of the iPod to see matching names in the review screen. The

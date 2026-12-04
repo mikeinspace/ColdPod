@@ -60,7 +60,7 @@ def make_psbt(txid, vout, input_sat, source, destination, fee_sat):
     ) + witness_utxo + b"\x00\x00"
 
 
-def saved_destination(path, name):
+def load_recipients(path):
     with path.open("rb") as source:
         data = source.read(RECIPIENT_LIST_MAX + 1)
     if len(data) > RECIPIENT_LIST_MAX:
@@ -80,6 +80,23 @@ def saved_destination(path, name):
         p2wpkh_script(address)
         records[label] = address
         addresses.add(address)
+    if not records:
+        raise ValueError("recipient list is empty")
+    return records
+
+
+def saved_destination(path, name):
+    records = load_recipients(path)
+    if name is None:
+        for position, label in enumerate(records, 1):
+            print(f"{position}. {label}  {records[label]}")
+        try:
+            selected = int(input("Recipient number: "))
+        except (EOFError, ValueError):
+            raise ValueError("enter a recipient number from the list") from None
+        if not 1 <= selected <= len(records):
+            raise ValueError("recipient number is outside the list")
+        name = list(records)[selected - 1]
     if name not in records:
         raise ValueError(f"recipient {name!r} is absent from the list")
     return records[name]
@@ -94,13 +111,15 @@ def main():
     destination_arg = parser.add_mutually_exclusive_group(required=True)
     destination_arg.add_argument("--destination")
     destination_arg.add_argument("--recipient", help="exact name from the recipient list")
+    destination_arg.add_argument("--choose-recipient", action="store_true",
+                                 help="show saved names and choose by number")
     parser.add_argument("--recipients", type=Path, default=Path("recipients.tsv"),
                         help="tab-separated recipient list, default recipients.tsv")
     parser.add_argument("--fee-sat", required=True, type=int)
     parser.add_argument("--output", type=Path, default=Path("unsigned.psbt"))
     args = parser.parse_args()
     try:
-        destination = (args.destination if args.recipient is None else
+        destination = (args.destination if args.destination is not None else
                        saved_destination(args.recipients, args.recipient))
         psbt = make_psbt(args.txid, args.vout, args.input_sat, args.source,
                          destination, args.fee_sat)
